@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Router Lab: PSO vs GWO</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b2038;--p:#12304f;--l:#2a5079;--ink:#eaf4ff;--mut:#9bb8d6;--PSO:#4fd8eb;--GWO:#ffb454;--Random:#b7a6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg) linear-gradient(#ffffff08 1px,transparent 1px) 0 0/100% 28px;color:var(--ink);font:14px/1.5 Sora,system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:24px 16px}h1{font-size:clamp(26px,4vw,40px);margin:0}h2{font-size:16px;margin:0 0 10px}p{color:var(--mut);margin:6px 0}
+.grid{display:grid;grid-template-columns:270px 1fr;gap:16px;margin-top:18px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+section{background:var(--p);border:1px solid var(--l);border-radius:10px;padding:16px;min-width:0;overflow-x:auto}.grid+section,section+section{margin-top:16px}.grid section{margin:0}
+label{display:block;margin-bottom:14px}label b{float:right}input,select{width:100%;accent-color:var(--PSO)}input[type=number],select{background:var(--bg);color:var(--ink);border:1px solid var(--l);padding:7px;border-radius:6px}
+button,a.b{font:600 13px Sora,sans-serif;padding:8px 12px;border-radius:6px;border:1px solid var(--l);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+button[aria-pressed=true],#run{background:var(--ink);color:var(--bg)}#run{width:100%}button:disabled{opacity:.5}
+canvas,svg{display:block;width:100%;height:auto}canvas{touch-action:none;border-radius:6px;margin:10px 0}.big{font-size:28px;font-weight:700}
+table{width:100%;border-collapse:collapse}td,th{padding:7px;text-align:right;border-bottom:1px solid var(--l);white-space:nowrap}td:first-child,th:first-child{text-align:left}svg text{fill:var(--mut);font:12px Sora,sans-serif}
+</style></head><body><main>
+<h1>Router Lab</h1><p>Wi-Fi router placement on a model college floor: Particle Swarm Optimization vs Grey Wolf Optimizer.<br>Shraavya Jog and Snigdha M S, B.M.S. College of Engineering</p>
+<div class="grid"><section><h2>Run a live experiment</h2>
+<label>Routers <b></b><input id="routers" type="range" min="1" max="8" value="4"></label>
+<label>Population <b></b><input id="population" type="range" min="5" max="60" value="30"></label>
+<label>Iterations <b></b><input id="iterations" type="range" min="10" max="200" value="100"></label>
+<label>Seed <input id="seed" type="number" min="0" max="9999" value="0"></label>
+<button id="run">Run optimisers</button><p id="msg" role="status">Loading data…</p></section>
+<section><div id="tabs"></div><div class="big" id="cov"></div><canvas id="c" width="1000" height="625"></canvas>
+<input id="scrub" type="range" min="0" value="0" aria-label="Iteration"><p id="step"></p><p>Drag a numbered router to try your own placement. Filled dots are covered students (at least −67 dBm).</p></section></div>
+<section><h2>Live convergence</h2><svg id="conv" viewBox="0 0 900 260"></svg><p id="live"></p></section>
+<section><h2>Report results: 30 runs each</h2><div id="ks"></div><table id="tb"></table><svg id="dots" viewBox="0 0 900 230"></svg><p id="ver"></p><a class="b" href="/results.csv">Download results.csv</a></section>
+</main><script>
+const A=['PSO','GWO','Random'],$=i=>document.getElementById(i);
+let D,live,al='PSO',bk=4,R=[],drag=-1,timer;
+function rssi(x,y){let best=-999;for(const[rx,ry]of R){let w=0;for(const[ax,ay,bx,by]of D.walls){const c=(u,v,s,t)=>u*t-v*s,dx=x-rx,dy=y-ry,ex=bx-ax,ey=by-ay;if(c(dx,dy,ax-rx,ay-ry)*c(dx,dy,bx-rx,by-ry)<0&&c(ex,ey,rx-ax,ry-ay)*c(ex,ey,x-ax,y-ay)<0)w++}best=Math.max(best,-40-30*Math.log10(Math.max(Math.hypot(x-rx,y-ry),1))-6*w)}return best}
+function floor(){const g=$('c').getContext('2d'),s=25,Y=y=>625-y*s;
+for(let i=0;i<160;i++)for(let j=0;j<100;j++){const v=rssi((i+.5)/4,(j+.5)/4),t=Math.min(1,Math.max(0,(v+90)/50));g.fillStyle=v>=-67?`hsl(175 60% ${20+t*30}%)`:`hsl(225 40% ${10+t*25}%)`;g.fillRect(i*6.25,625-(j+1)*6.25,6.5,6.5)}
+g.strokeStyle='#eaf4ff';g.lineWidth=4;g.strokeRect(0,0,1000,625);for(const[a,b,x,y]of D.walls){g.beginPath();g.moveTo(a*s,Y(b));g.lineTo(x*s,Y(y));g.stroke()}
+let n=0;g.lineWidth=1.5;g.fillStyle='#fff';for(const[x,y]of D.seats){const ok=rssi(x,y)>=-67;n+=ok;g.beginPath();g.arc(x*s,Y(y),3.5,0,7);ok?g.fill():g.stroke()}
+g.font='600 17px Sora,sans-serif';g.textAlign='center';for(const[t,x,y]of[['Class A',6,5],['Class B',18,5],['Lab 1',32,5],['Lab 2',7,20],['Class C',21,20],['Staff',34,20],['Corridor',20,12.5]])g.fillText(t,x*s,Y(y));
+R.forEach(([x,y],i)=>{g.beginPath();g.arc(x*s,Y(y),17,0,7);g.fillStyle='#ffb454';g.fill();g.fillStyle='#0b2038';g.fillText(i+1,x*s,Y(y)+6)});
+$('cov').textContent=(100*n/D.seats.length).toFixed(2)+'% covered'}
+const pairs=b=>Array.from({length:b.length/2},(_,i)=>[b[2*i],b[2*i+1]]);
+function frame(t){const r=live[al];$('scrub').value=t;R=pairs(r.frames[t]);$('step').textContent=`${al}, iteration ${t+1} of ${r.frames.length}`;floor();conv(t)}
+function play(){clearInterval(timer);let t=0;const n=live[al].frames.length;frame(0);timer=setInterval(()=>{if(++t>=n)return clearInterval(timer);frame(t)},60)}
+function conv(t){const all=A.flatMap(n=>live[n].history),lo=Math.floor(Math.min(...all)/10)*10,N=live.PSO.history.length,Y=v=>220-(v-lo)/(100-lo||1)*200;let h='';
+for(let v=lo;v<=100;v+=10)h+=`<path d="M40 ${Y(v)}H890" stroke="#2a5079"/><text x="0" y="${Y(v)+4}">${v}%</text>`;
+A.forEach((n,i)=>h+=`<polyline fill="none" stroke="var(--${n})" stroke-width="${n==al?3.5:1.5}" points="${live[n].history.slice(0,t+1).map((v,j)=>`${40+j*850/(N-1)},${Y(v)}`).join(' ')}"/><text x="${650+i*80}" y="250" style="fill:var(--${n})">${n}</text>`);$('conv').innerHTML=h}
+function buttons(id,list,cur,fn){$(id).innerHTML='';for(const[v,l]of list){const b=document.createElement('button');b.textContent=l;b.setAttribute('aria-pressed',v==cur);b.onclick=()=>fn(v);$(id).append(b)}}
+function tabs(){buttons('tabs',A.map(n=>[n,n]),al,n=>{al=n;tabs();play()})}
+function bench(){buttons('ks',[[3,'3 routers'],[4,'4 routers'],[5,'5 routers']],bk,v=>{bk=v;bench()});const b=D.bench[bk];
+$('tb').innerHTML='<tr><th>Algorithm<th>Mean %<th>SD<th>Median<th>Best<th>Worst<th>Time (s)</tr>'+A.map(n=>`<tr><td style="color:var(--${n})">${n}`+['mean','sd','median','best','worst','time'].map(k=>'<td>'+b.algs[n][k].toFixed(2)).join('')).join('');
+const X=v=>70+(v-50)/50*810;let h='';for(let v=50;v<=100;v+=10)h+=`<text x="${X(v)}" y="225" text-anchor="middle">${v}%</text>`;
+A.forEach((n,i)=>{const y=35+i*65;h+=`<text x="0" y="${y+4}">${n}</text>`+b.algs[n].runs.map((v,j)=>`<circle cx="${X(v)}" cy="${y+(j%9-4)*5}" r="4" fill="var(--${n})" opacity=".7"><title>Run ${j+1}: ${v.toFixed(2)}%</title></circle>`).join('')});$('dots').innerHTML=h;
+$('ver').textContent=`PSO wins / ties / losses against GWO: ${b.wins} / ${b.ties} / ${b.losses}. Wilcoxon p = ${b.p.toPrecision(2)}, so the difference is ${b.p<.05?'':'not '}statistically significant.`}
+for(const i of['routers','population','iterations']){const e=$(i),f=()=>e.parentNode.querySelector('b').textContent=e.value;e.oninput=f;f()}
+$('run').onclick=async()=>{const q={};for(const i of['routers','population','iterations','seed'])q[i]=$(i).value;$('run').disabled=true;$('msg').textContent='Running all three methods…';
+try{const r=await fetch('/api/optimize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)}),j=await r.json();if(!r.ok)throw Error(j.error);live=j;$('scrub').max=j.PSO.frames.length-1;tabs();play();
+$('msg').textContent='Done.';$('live').textContent=A.map(n=>`${n}: ${j[n].history.at(-1).toFixed(2)}% in ${j[n].seconds.toFixed(2)} s`).join(' | ')}catch(e){$('msg').textContent='Run failed. '+e.message}$('run').disabled=false};
+$('scrub').oninput=e=>{if(live){clearInterval(timer);frame(+e.target.value)}};
+const c=$('c'),pos=e=>{const r=c.getBoundingClientRect();return[Math.min(40,Math.max(0,(e.clientX-r.left)/r.width*40)),Math.min(25,Math.max(0,25-(e.clientY-r.top)/r.height*25))]};
+c.onpointerdown=e=>{clearInterval(timer);const p=pos(e);drag=R.findIndex(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<2);if(drag>=0)c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(drag>=0){R[drag]=pos(e);floor()}};c.onpointerup=c.onpointercancel=()=>drag=-1;
+fetch('/api/data').then(r=>r.json()).then(d=>{D=d;R=pairs(d.best['4PSO']);floor();bench();$('msg').textContent='Showing the best 4-router PSO placement.'}).catch(()=>$('msg').textContent='Could not load data. Refresh the page.');
+</script></body></html>
